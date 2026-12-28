@@ -1,0 +1,76 @@
+@startuml
+title <color:#163249>RestoCampus   /   Campus dining use cases</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+left to right direction
+skinparam packageStyle rectangle
+skinparam usecaseBackgroundColor #E1F4F1
+skinparam usecaseBorderColor #1A746B
+
+actor "Student\nClient" as student
+actor "Manager" as manager
+actor "Head chef\nChef" as chef
+actor "Cook\nCuisinier" as cook
+rectangle "RestoCampus" {
+  package "Student services" {
+    usecase "Register and maintain profile" as profile
+    usecase "Search meals and browse menus" as browse
+    usecase "Build cart and order" as order
+    usecase "Reserve ingredients" as reserve
+    usecase "Pay for a pending order" as pay
+    usecase "Issue a single-use QR ticket" as issue
+    usecase "Cancel before payment" as cancel
+    usecase "Track orders, history\nand receipts" as track
+  }
+  package "Administration" {
+    usecase "Manage accounts and employees" as users
+    usecase "Manage restaurants, categories,\nproducts and suppliers" as catalog
+    usecase "Import products and ingredients" as imports
+    usecase "Adjust inventory and\nidentify low stock" as inventory
+    usecase "Monitor orders and payments" as monitor
+    usecase "Analyse sales and export reports" as stats
+  }
+  package "Kitchen and pickup" {
+    usecase "Publish daily menus" as menus
+    usecase "Review queue, prioritise\nand assign orders" as assign
+    usecase "Supervise preparation\nand approve meals" as approve
+    usecase "Check stock and\nreport shortages" as shortages
+    usecase "Read assignments and recipes" as jobs
+    usecase "Start preparation\nand mark ready" as prepare
+    usecase "Validate QR at pickup" as collect
+  }
+}
+
+student -- profile
+student -- browse
+student -- order
+student -- pay
+student -- cancel
+student -- track
+order ..> reserve : <<include>>
+pay ..> issue : <<include>>\n[successful payment]
+manager -- users
+manager -- catalog
+manager -- imports
+manager -- inventory
+manager -- monitor
+manager -- cancel
+manager -- stats
+manager -- menus
+menus -- chef
+assign -- chef
+approve -- chef
+shortages -- chef
+shortages -- cook
+jobs -- cook
+prepare -- cook
+collect -- chef
+collect -- cook : [pickup permission]
+note bottom of collect
+  Requires an approved meal and
+  a valid, unexpired, unused ticket.
+end note
+@enduml

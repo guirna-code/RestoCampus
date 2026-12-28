@@ -1,0 +1,35 @@
+@startuml
+title <color:#163249>RestoCampus   /   Commande lifecycle</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+skinparam stateBackgroundColor #E1F4F1
+skinparam stateBorderColor #1A746B
+
+[*] --> CREEE : validate cart and price
+CREEE --> EN_ATTENTE_PAIEMENT : confirm total and reserve inventory
+EN_ATTENTE_PAIEMENT --> ANNULEE : student or manager cancels, or 15 minutes elapse\n/ restore exact reservation
+EN_ATTENTE_PAIEMENT --> PAYEE : simulation succeeds before deadline\n/ issue ticket and enqueue
+PAYEE --> PAYEE : chef assigns cook or changes priority
+PAYEE --> EN_PREPARATION : assigned cook starts
+EN_PREPARATION --> PRETE : assigned cook completes meal
+PRETE --> PRETE : chef approves meal
+PRETE --> RETIREE : authorised pickup [approved and ticket valid]\n/ consume ticket within 8 hours of payment
+ANNULEE --> [*]
+RETIREE --> [*]
+
+note left of CREEE
+  Creation and reservation share a transaction.
+  A failed reservation rolls back the order.
+end note
+note right of PAYEE
+  Assignment changes metadata.
+  The order stays paid until work begins.
+end note
+note left of PRETE
+  Rejection of a scan leaves both
+  ticket and order unchanged.
+end note
+@enduml

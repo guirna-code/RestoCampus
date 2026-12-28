@@ -1,0 +1,227 @@
+@startuml
+title <color:#163249>RestoCampus   /   Domain model</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #F4F8FB
+skinparam classBorderColor #426277
+skinparam classHeaderBackgroundColor #D6F1E9
+skinparam groupInheritance 2
+skinparam nodesep 36
+skinparam ranksep 65
+hide empty members
+
+abstract class Entite <<MappedSuperclass>> {
+  -id : Long
+  -version : long
+  +getId() : Long
+  +getVersion() : long
+  +equals(other : Object) : boolean
+  +hashCode() : int
+}
+abstract class Reference <<MappedSuperclass>> {
+  -nom : String
+  +renommer(value : String)
+}
+abstract class Personne <<SINGLE_TABLE>> {
+  -nom : String
+  -email : String
+  -passwordHash : String
+  -actif : boolean
+  +{abstract} getRole() : Role
+  +modifier(nom : String, email : String)
+  +setActif(value : boolean)
+}
+class Client {
+  +getRole() : Role
+}
+class Manager {
+  +getRole() : Role
+}
+class Chef {
+  +getRole() : Role
+}
+class Cuisinier {
+  -distribution : boolean
+  +getRole() : Role
+  +isDistribution() : boolean
+  +setDistribution(value : boolean)
+}
+class Notification {
+  -date : Instant
+  -message : String
+}
+class Restaurant {
+  -adresse : String
+  +setAdresse(value : String)
+}
+class Menu {
+  -jour : LocalDate
+  +modifier(jour : LocalDate, restaurant : Restaurant, produits : List<Produit>)
+}
+class Categorie
+class Produit {
+  -prix : BigDecimal
+  -disponible : boolean
+  +modifier(nom : String, prix : BigDecimal, categorie : Categorie, disponible : boolean)
+  +setRecette(recette : Recette)
+  +retirer()
+}
+class Recette {
+  -instructions : String
+  +ajouter(ingredient : Ingredient, quantite : BigDecimal)
+}
+class LigneRecette {
+  -quantite : BigDecimal
+}
+class Ingredient {
+  -unite : String
+}
+class Fournisseur {
+  -contact : String
+  +setContact(value : String)
+}
+class Stock {
+  -quantite : BigDecimal
+  -seuil : BigDecimal
+  +setSeuil(seuil : BigDecimal)
+  +mouvement(delta : BigDecimal)
+  +isBas() : boolean
+}
+class MouvementStock {
+  -delta : BigDecimal
+  -type : TypeMouvementStock
+  -date : Instant
+}
+class Commande #FFF2D9 {
+  -statut : StatutCommande
+  -date : Instant
+  -expiration : Instant
+  -total : BigDecimal
+  -priorite : int
+  -validee : boolean
+  -exiger(attendu : StatutCommande)
+  +ajouter(produit : Produit)
+  +ajouter(produit : Produit, quantite : int)
+  +confirmer(remise : BigDecimal)
+  +annuler()
+  +payer(now : Instant)
+  +affecter(cook : Cuisinier, priorite : int)
+  +commencer()
+  +terminer()
+  +valider()
+  +retirer()
+}
+class LigneCommande {
+  -nom : String
+  -prix : BigDecimal
+  -quantite : int
+  +sousTotal() : BigDecimal
+}
+class Paiement {
+  -montant : BigDecimal
+  -mode : ModePaiement
+  -statut : StatutPaiement
+  -date : Instant
+  -reference : String
+}
+class Ticket {
+  -code : String
+  -statut : StatutTicket
+  -expiration : Instant
+  +statut(now : Instant) : StatutTicket
+  +utiliser(now : Instant)
+}
+
+enum Role {
+  CLIENT
+  MANAGER
+  CHEF
+  CUISINIER
+}
+enum TypeMouvementStock {
+  ENTREE
+  SORTIE
+  RESERVATION
+  LIBERATION
+}
+enum StatutCommande {
+  CREEE
+  EN_ATTENTE_PAIEMENT
+  PAYEE
+  EN_PREPARATION
+  PRETE
+  RETIREE
+  ANNULEE
+}
+enum ModePaiement {
+  APPLICATION
+  TPE
+  CASH
+}
+enum StatutPaiement {
+  ACCEPTE
+  REFUSE
+}
+enum StatutTicket {
+  VALIDE
+  UTILISE
+  EXPIRE
+}
+
+Entite <|-- Personne
+Entite <|-- Reference
+Entite <|-- Notification
+Entite <|-- Commande
+Entite <|-- LigneCommande
+Entite <|-- Menu
+Entite <|-- Recette
+Entite <|-- LigneRecette
+Entite <|-- Paiement
+Entite <|-- Ticket
+Entite <|-- Stock
+Entite <|-- MouvementStock
+Reference <|-- Restaurant
+Reference <|-- Categorie
+Reference <|-- Produit
+Reference <|-- Ingredient
+Reference <|-- Fournisseur
+Personne <|-- Client
+Personne <|-- Manager
+Personne <|-- Chef
+Personne <|-- Cuisinier
+
+Personne ..> Role
+Personne "1" <-- "0..*" Notification : personne
+Client "1" <-- "0..*" Commande : client
+Cuisinier "0..1" <-- "0..*" Commande : cuisinier
+Restaurant "1" <-- "0..*" Commande : restaurant
+Restaurant "1" <-- "0..*" Menu : restaurant
+Menu "0..*" o-- "1..*" Produit : produits
+Produit "0..*" --> "1" Categorie : categorie
+Produit "0..1" *-- "0..1" Recette : recette
+Recette "1" *-- "0..*" LigneRecette : lignes
+LigneRecette "0..*" --> "1" Ingredient : ingredient
+Commande "1" *-- "1..*" LigneCommande : lignes
+LigneCommande "0..*" --> "1" Produit : produit
+Commande ..> StatutCommande
+Commande "1" <-- "0..1" Paiement : commande
+Commande "1" <-- "0..1" Ticket : commande
+Paiement ..> StatutPaiement
+Paiement ..> ModePaiement
+Ticket ..> StatutTicket
+Stock "0..1" --> "1" Ingredient : ingredient
+MouvementStock "0..*" --> "1" Stock : stock
+MouvementStock "0..*" --> "0..1" Commande : commande
+MouvementStock "0..*" --> "0..1" Fournisseur : fournisseur
+MouvementStock ..> TypeMouvementStock
+
+legend bottom
+  References and collections are shown as association ends.
+  Attributes and domain operations omit constructors and routine accessors.
+  Monetary amounts and quantities use BigDecimal. All entities have an optimistic version.
+endlegend
+@enduml

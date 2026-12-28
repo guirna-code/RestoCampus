@@ -1,0 +1,2859 @@
+{
+  "info": {
+    "name": "RestoCampus • Java SE API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "See docs/API.md. Use a private Postman environment with clientPassword, managerPassword, chefPassword and cookPassword and the configured managerEmail. Credentials are never shipped. Start with folders 01 and 02 on a fresh seeded database. The remaining requests are individual examples. Cleanup calls and imports modify persistent records."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8080/api",
+      "type": "string"
+    },
+    {
+      "key": "clientEmail",
+      "value": "salma@example.org",
+      "type": "string"
+    },
+    {
+      "key": "managerEmail",
+      "value": "admin@example.org",
+      "type": "string"
+    },
+    {
+      "key": "chefEmail",
+      "value": "chef@example.org",
+      "type": "string"
+    },
+    {
+      "key": "cookEmail",
+      "value": "cook@example.org",
+      "type": "string"
+    },
+    {
+      "key": "jour",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "unpaidOrderId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "if (!pm.variables.get('jour')) {",
+          "  const p = new Intl.DateTimeFormat('en-CA', {timeZone: 'Africa/Casablanca', year:'numeric', month:'2-digit', day:'2-digit'}).formatToParts(new Date());",
+          "  pm.variables.set('jour', ['year','month','day'].map(k => p.find(f => f.type===k).value).join('-'));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 • Sign in and provision staff",
+      "item": [
+        {
+          "name": "Check HTTP server",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/health",
+            "description": "Public. Liveness of the Java HTTP process. This call does not query PostgreSQL.",
+            "header": [],
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Register student",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/register",
+            "description": "Public. Creates only a CLIENT. Passwords must be nonblank, 12–128 characters long. Sign in separately.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Salma\",\n  \"email\": \"{{clientEmail}}\",\n  \"password\": {{passwordJson}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('clientPassword');",
+                  "if (!password) throw Error('Set clientPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as CLIENT",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Public. Returns a new opaque bearer token valid for eight hours. Inactive accounts and incorrect credentials yield 401.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{clientEmail}}\",\n  \"password\": {{passwordJson}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('clientPassword');",
+                  "if (!password) throw Error('Set clientPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.expect(data.user.role).to.eql('CLIENT');",
+                  "  pm.environment.set('clientToken',data.token);",
+                  "  pm.environment.set('clientId',data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as MANAGER",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Public. Returns a new opaque bearer token valid for eight hours. Inactive accounts and incorrect credentials yield 401.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{managerEmail}}\",\n  \"password\": {{passwordJson}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('managerPassword');",
+                  "if (!password) throw Error('Set managerPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.expect(data.user.role).to.eql('MANAGER');",
+                  "  pm.environment.set('managerToken',data.token);",
+                  "  pm.environment.set('managerId',data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create CHEF",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/utilisateurs",
+            "description": "MANAGER. A manager can create any of the four roles. Only CUISINIER may have distribution enabled.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Amine\",\n  \"email\": \"{{chefEmail}}\",\n  \"password\": {{passwordJson}},\n  \"role\": \"CHEF\",\n  \"distribution\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('chefPassword');",
+                  "if (!password) throw Error('Set chefPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as CHEF",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Public. Returns a new opaque bearer token valid for eight hours. Inactive accounts and incorrect credentials yield 401.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{chefEmail}}\",\n  \"password\": {{passwordJson}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('chefPassword');",
+                  "if (!password) throw Error('Set chefPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.expect(data.user.role).to.eql('CHEF');",
+                  "  pm.environment.set('chefToken',data.token);",
+                  "  pm.environment.set('chefId',data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create CUISINIER",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/utilisateurs",
+            "description": "MANAGER. A manager can create any of the four roles. Only CUISINIER may have distribution enabled.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Leïla\",\n  \"email\": \"{{cookEmail}}\",\n  \"password\": {{passwordJson}},\n  \"role\": \"CUISINIER\",\n  \"distribution\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('cookPassword');",
+                  "if (!password) throw Error('Set cookPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sign in as CUISINIER",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/login",
+            "description": "Public. Returns a new opaque bearer token valid for eight hours. Inactive accounts and incorrect credentials yield 401.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{cookEmail}}\",\n  \"password\": {{passwordJson}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.environment.get('cookPassword');",
+                  "if (!password) throw Error('Set cookPassword in a private active environment');",
+                  "pm.variables.set('passwordJson',JSON.stringify(password));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.expect(data.user.role).to.eql('CUISINIER');",
+                  "  pm.environment.set('cookToken',data.token);",
+                  "  pm.environment.set('cookId',data.user.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 • Place and collect an order",
+      "item": [
+        {
+          "name": "Find a menu for today",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/menus",
+            "description": "Any account. Optional jour filters one campus day. Students see available products only. The menu identifies the restaurant.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  const menu=data.find(m=>m.produits.length>0);",
+                  "  pm.expect(menu, 'Seed today’s menu first').to.exist;",
+                  "  pm.environment.set('menuId',menu.id);",
+                  "  pm.environment.set('productId',menu.produits[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Place order",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/commandes",
+            "description": "CLIENT. Choose 1–50 distinct products from today’s menu with 1–100 units each. Omit promo for 5% student savings. CAMPUS10 gives 10% instead. Inventory is reserved for 15 minutes.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"menuId\": {{menuId}},\n  \"lignes\": [\n    {\n      \"produitId\": {{productId}},\n      \"quantite\": 1\n    }\n  ],\n  \"promo\": \"CAMPUS10\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('orderId',data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pay in the simulator",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/paiements",
+            "description": "CLIENT. Own pending order only. Use APPLICATION up to 500 MAD, CASH up to 1,000 or TPE up to 2,000. An over-limit attempt leaves the order pending. Expiry releases stock. A duplicate payment returns 409.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"commandeId\": {{orderId}},\n  \"mode\": \"APPLICATION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Fetch pickup ticket",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tickets/{{orderId}}",
+            "description": "CLIENT. Use the student’s order ID. A 32-character secret code expires after eight hours. Status is VALIDE, UTILISE or EXPIRE.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('ticketCode',data.code);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download ticket QR",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/tickets/{{orderId}}/qr",
+            "description": "CLIENT. The PNG encodes the ticket secret. Check ticket status before presentation.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Attachment',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('image/png'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Download receipt",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/commandes/{{orderId}}/recu",
+            "description": "CLIENT. Only the owner of a paid order can download its UTF-8 receipt.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Attachment',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('text/plain'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List active cooks",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/cuisiniers",
+            "description": "CHEF, MANAGER. Lists active cooks in name order. Use an ID from this list for assignment.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{chefToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Assign paid order",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/commandes/{{orderId}}/affectation",
+            "description": "CHEF. Assign or reassign while PAYEE. Priority is an integer from 0 to 9, highest first.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{chefToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cuisinierId\": {{cookId}},\n  \"priorite\": 7\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Start preparation",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/commandes/{{orderId}}/statut",
+            "description": "CUISINIER. The assigned cook sends EN_PREPARATION first and PRETE second. Other target states are rejected.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cookToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statut\": \"EN_PREPARATION\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mark ready",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/commandes/{{orderId}}/statut",
+            "description": "CUISINIER. The assigned cook sends EN_PREPARATION first and PRETE second. Other target states are rejected.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cookToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"statut\": \"PRETE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Approve meal",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/commandes/{{orderId}}/validation",
+            "description": "CHEF. Approve once while PRETE. This unlocks pickup and notifies the student.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{chefToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Redeem once",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/tickets/validation",
+            "description": "CUISINIER with distribution, CHEF. Submit the scanned code. An authorised cook or a chef can redeem it after approval. An expired, unknown or reused well-formed code returns 409.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cookToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{ticketCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.unset('ticketCode');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "View an order",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/commandes/{{orderId}}",
+            "description": "Any account. Students can view their own orders. Cooks can view those assigned to them. Chefs cannot access pending or cancelled orders. Managers see all.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read notifications",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/notifications",
+            "description": "Any account. Latest 100 notifications for the signed-in account, newest first.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List orders",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/commandes?page=0&size=50",
+            "description": "Any account. Students see their own history. Managers see all. Chefs and cooks see PAYEE, EN_PREPARATION and PRETE by priority, then age. Cooks see only assignments to them. Page ranges from 0 to 100000 and size from 1 to 100.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Monitor payments",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/paiements",
+            "description": "MANAGER. Latest 200 payments, newest first.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 • Accounts and cancellation",
+      "item": [
+        {
+          "name": "View own profile",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/profil",
+            "description": "Any account. Always uses the signed-in account.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit own name",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/profil",
+            "description": "Any account. Supply nom or email or both. Other account flags are reserved for managers.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Salma B.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List campus users",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/utilisateurs",
+            "description": "MANAGER. Includes inactive accounts. Password hashes are never returned.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit cook permissions",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/utilisateurs/{{cookId}}",
+            "description": "MANAGER. Optional nom, email, actif and distribution. Deactivation revokes active sessions. Managers cannot deactivate their own accounts.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"distribution\": true,\n  \"actif\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancel unpaid order",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/commandes/{{unpaidOrderId}}/annulation",
+            "description": "CLIENT owner, MANAGER. Only EN_ATTENTE_PAIEMENT is cancellable. The recorded reservation is restored. Select a separate unpaid order for this example.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 • Catalogue and menus",
+      "item": [
+        {
+          "name": "List categories",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/categories",
+            "description": "Any account. Read category records in ID order.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create category",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/categories",
+            "description": "MANAGER. Use a unique category name. The detail field can be omitted.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Desserts\",\n  \"detail\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('categoryId',data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit category",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/categories/{{categoryId}}",
+            "description": "MANAGER. Send the replacement values for this record.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Pâtisseries\",\n  \"detail\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List restaurants",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/restaurants",
+            "description": "Any account. Read restaurant records in ID order.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create restaurant",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/restaurants",
+            "description": "MANAGER. Supply a unique name and the address in detail.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"La Terrasse\",\n  \"detail\": \"Campus sud\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('restaurantId',data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit restaurant",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/restaurants/{{restaurantId}}",
+            "description": "MANAGER. Send the replacement values for this record.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"La Cour\",\n  \"detail\": \"Campus sud\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "List fournisseurs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/fournisseurs",
+            "description": "MANAGER. Read supplier records in ID order.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create supplier",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/fournisseurs",
+            "description": "MANAGER. Supply a unique name and the contact in detail.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Ferme Atlas\",\n  \"detail\": \"vente@example.org\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('supplierId',data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit supplier",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/fournisseurs/{{supplierId}}",
+            "description": "MANAGER. Send the replacement values for this record.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Ferme Atlas Bio\",\n  \"detail\": \"vente@example.org\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Search by price and category",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/produits?q=couscous&categorieId=1&tri=desc",
+            "description": "Any account. All filters are optional. q is a case-insensitive substring of the name. tri defaults to asc by price. Only managers see unavailable products here.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create product",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/produits",
+            "description": "MANAGER. Use an existing category and positive price with at most two decimals. Availability defaults to true.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Salade de fruits\",\n  \"prix\": 9.5,\n  \"categorieId\": 1,\n  \"disponible\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('newProductId',data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Edit product",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/produits/{{newProductId}}",
+            "description": "MANAGER. Send the complete editable product. Omitting disponible keeps the previous value.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Salade de fruits\",\n  \"prix\": 10,\n  \"categorieId\": 1,\n  \"disponible\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replace recipe",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/produits/{{newProductId}}/recette",
+            "description": "MANAGER, CHEF. Use 1–100 distinct ingredient IDs with positive amounts and up to 2000 characters of instructions.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"instructions\": \"Mélanger et servir frais.\",\n  \"ingredients\": [\n    {\n      \"ingredientId\": 1,\n      \"quantite\": 25\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Read recipe",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/produits/{{newProductId}}/recette",
+            "description": "MANAGER, CHEF, CUISINIER. A product with no kitchen recipe returns 404.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publish menu",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/menus",
+            "description": "MANAGER, CHEF. One menu per restaurant and day. Use today or a future date, with 1–200 products. The Postman example uses the new restaurant.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jour\": \"{{jour}}\",\n  \"restaurantId\": {{restaurantId}},\n  \"produitIds\": [\n    {{productId}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('newMenuId',data.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Replace menu",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/menus/{{newMenuId}}",
+            "description": "MANAGER, CHEF. Provide the complete menu. The same date and product rules apply.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"jour\": \"{{jour}}\",\n  \"restaurantId\": {{restaurantId}},\n  \"produitIds\": [\n    {{productId}}\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 • Inventory",
+      "item": [
+        {
+          "name": "Show low stock",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/stocks?bas=true",
+            "description": "MANAGER, CHEF, CUISINIER. Omit bas to see every ingredient. Low stock includes equality with the threshold. Stock is shared across restaurants.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Create ingredient and stock",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/ingredients",
+            "description": "MANAGER. Use a short unit and nonnegative opening quantity and threshold. Stock quantities allow three decimals.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Menthe\",\n  \"unite\": \"g\",\n  \"quantite\": 20,\n  \"seuil\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.set('ingredientId',data.ingredientId);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rename or set threshold",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/ingredients/{{ingredientId}}",
+            "description": "MANAGER. The ID is the ingredient ID. Send both nom and seuil. Adjust quantity using a stock movement.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nom\": \"Menthe\",\n  \"seuil\": 25\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Record delivery",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/stocks/mouvements",
+            "description": "MANAGER. A positive delta adds stock. A negative one removes it. Zero and overdrafts are rejected. fournisseurId is optional.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ingredientId\": {{ingredientId}},\n  \"delta\": 100,\n  \"fournisseurId\": {{supplierId}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Report a shortage",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/stocks/{{ingredientId}}/rupture",
+            "description": "CHEF, CUISINIER. The ID is the ingredient ID. The response counts managers notified.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{chefToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 • Reports and imports",
+      "item": [
+        {
+          "name": "Daily financial report",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/statistiques?jour={{jour}}",
+            "description": "MANAGER. Totals, average and bestselling products follow accepted payments on jour. Status counts follow order creation on that day.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Recent sales",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/statistiques/recentes",
+            "description": "MANAGER. Bounded analysis of the latest 200 payments, with accepted sales grouped by campus date.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import produits",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/import/produits",
+            "description": "MANAGER. Send raw UTF-8 text/csv. Import is atomic. Repeated names or malformed rows reject the entire upload. Category IDs must exist.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/csv; charset=utf-8"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "nom,prix,categorieId\nSoupe de saison,6.50,1\n\"Salade, lentilles\",8.00,1\n",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Import ingredients",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/import/ingredients",
+            "description": "MANAGER. Send raw UTF-8 text/csv. Import is atomic. Repeated names or malformed rows reject the entire upload.",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/csv; charset=utf-8"
+              }
+            ],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "nom,unite,quantite,seuil\nCarotte,g,1200,150\nLentilles,g,2000,300\n",
+              "options": {
+                "raw": {
+                  "language": "text"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code===201) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Daily order CSV",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/export/commandes?jour={{jour}}",
+            "description": "MANAGER. All orders created that day. This CSV includes unpaid and cancelled orders.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Attachment',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Statistics CSV",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/export/statistiques?jour={{jour}}",
+            "description": "MANAGER. Also updates the daily payment-mode archive in PostgreSQL. Repeated exports replace the same keys.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Attachment',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Low-stock CSV",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/export/stocks",
+            "description": "MANAGER. Current inventory at or below its threshold.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Attachment',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('text/csv'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Business snapshot",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/export/snapshot?jour={{jour}}",
+            "description": "MANAGER. Raw JSON file with current products and stock plus daily orders. Excludes user IDs, emails, passwords, payment references and ticket codes.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Attachment',()=>pm.expect(pm.response.headers.get('Content-Type')).to.include('application/json'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 • Remove demonstration records",
+      "item": [
+        {
+          "name": "Delete menu",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/menus/{{newMenuId}}",
+            "description": "MANAGER, CHEF. Removes the menu and its product links.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Retire product",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/produits/{{newProductId}}",
+            "description": "MANAGER. Marks the product unavailable and preserves previous order lines.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete category",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/categories/{{categoryId}}",
+            "description": "MANAGER. An existing dependency can prevent deletion with 409.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete restaurant",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/restaurants/{{restaurantId}}",
+            "description": "MANAGER. An existing dependency can prevent deletion with 409.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Delete supplier",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/fournisseurs/{{supplierId}}",
+            "description": "MANAGER. An existing dependency can prevent deletion with 409.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "08 • Sign out",
+      "item": [
+        {
+          "name": "Revoke CLIENT",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout",
+            "description": "Any account. Revokes the current bearer token. A second use returns 401.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{clientToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.unset('clientToken');",
+                  "  pm.environment.unset('ticketCode');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoke MANAGER",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout",
+            "description": "Any account. Revokes the current bearer token. A second use returns 401.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{managerToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.unset('managerToken');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoke CHEF",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout",
+            "description": "Any account. Revokes the current bearer token. A second use returns 401.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{chefToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.unset('chefToken');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Revoke CUISINIER",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/auth/logout",
+            "description": "Any account. Revokes the current bearer token. A second use returns 401.",
+            "header": [],
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{cookToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code===200) {",
+                  "  const {success,data}=pm.response.json();",
+                  "  pm.test('Success',()=>pm.expect(success).to.eql(true));",
+                  "  pm.environment.unset('cookToken');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

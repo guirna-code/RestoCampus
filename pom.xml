@@ -1,0 +1,21 @@
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>com.restocampus</groupId>
+  <artifactId>restocampus</artifactId>
+  <version>1.0.0</version>
+  <packaging>pom</packaging>
+  <modules><module>backend</module></modules>
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <junit.version>5.12.2</junit.version>
+  </properties>
+  <build>
+    <plugins>
+      <plugin><artifactId>maven-compiler-plugin</artifactId><version>3.15.0</version></plugin>
+      <plugin><artifactId>maven-resources-plugin</artifactId><version>3.5.0</version></plugin>
+      <plugin><artifactId>maven-surefire-plugin</artifactId><version>3.5.6</version></plugin>
+      <plugin><artifactId>maven-jar-plugin</artifactId><version>3.4.1</version></plugin>
+    </plugins>
+  </build>
+</project>

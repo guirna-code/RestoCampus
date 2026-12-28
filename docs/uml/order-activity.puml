@@ -1,0 +1,74 @@
+@startuml
+title <color:#163249>RestoCampus   /   From student cart to collection</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+skinparam activityBackgroundColor #E1F4F1
+skinparam activityBorderColor #1A746B
+skinparam activityDiamondBackgroundColor #FFF0CE
+skinparam activityDiamondBorderColor #A86614
+
+|Student|
+start
+:Sign in and choose a restaurant;
+:Build cart from available products;
+:Submit product IDs and quantities;
+|Order service|
+:Verify student, menu and cart;
+if (Valid selection?) then (yes)
+  :Calculate prices and discounts;
+  :Aggregate recipe requirements;
+  :Lock stock in a stable order;
+  if (Enough of every ingredient?) then (yes)
+    :Record order, debit stock and\nsave reservation movements;
+    :Commit pending order;
+  else (no)
+    :Roll back reservation;
+    stop
+  endif
+else (no)
+  :Reject selection;
+  stop
+endif
+|Student|
+if (Cancel or miss payment deadline?) then (yes)
+  |Order service|
+  :Lock pending order and recheck eligibility;
+  :Restore reserved stock and mark cancelled;
+  stop
+else (no)
+  |Student|
+  :Choose APPLICATION, TPE or CASH;
+  |Order service|
+  :Lock order and simulate payment;
+  if (Payment accepted?) then (yes)
+    :Issue expiring QR ticket and\npublish paid order to kitchen;
+  else (no)
+    :Reject attempt and keep the\noriginal deadline for a retry;
+    stop
+  endif
+endif
+|Chef|
+:Review queue and assign cook and priority;
+|Cook|
+:Consult recipe and start preparation;
+:Prepare and mark meal ready;
+|Chef|
+:Inspect and approve meal;
+|Student|
+:Present QR ticket;
+|Distribution|
+:Scan as chef or authorised cook;
+|Order service|
+:Lock collection and verify ticket,\nexpiry, order status and approval;
+if (Valid pickup?) then (yes)
+  :Consume ticket, mark collected\nand notify student in one transaction;
+  |Distribution|
+  :Hand over meal;
+else (no)
+  :Reject pickup without consuming ticket;
+endif
+stop
+@enduml

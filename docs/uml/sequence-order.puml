@@ -1,0 +1,56 @@
+@startuml
+title <color:#163249>RestoCampus   /   Place an order</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+hide footbox
+skinparam participantBackgroundColor #E1F4F1
+skinparam participantBorderColor #1A746B
+skinparam sequenceGroupBackgroundColor #F3F7FA
+skinparam sequenceGroupBorderColor #809AAF
+autonumber "<b>00</b>"
+actor "Student" as client
+boundary "HTTP API" as api
+control "OrderService" as orders
+participant "InventoryService" as inventory
+database "PostgreSQL" as db
+
+client -> api : POST /api/commandes\nmenuId, lignes and optional promo
+api -> api : Check bearer token and CLIENT role
+api -> orders : Place order for authenticated student
+group One Hibernate session and transaction
+  orders -> db : Resolve student, daily menu,\nproducts and recipes
+  db --> orders : Current catalogue and prices
+  break Invalid cart or unavailable product
+    orders -> db : Roll back
+    orders --> api : Validation or availability error
+    api --> client : Request rejected
+  end
+  orders -> orders : Snapshot lines and calculate\nsubtotal, discount and net total
+  orders -> db : Persist pending order and its lines
+  orders -> inventory : Aggregate recipe quantities by ingredient
+  loop Each ingredient in ascending ID order
+    inventory -> db : Acquire pessimistic write lock
+    db --> inventory : Current quantity
+    break Required quantity exceeds stock
+      inventory --> orders : StockInsuffisantException
+      orders -> db : Roll back order and prior movements
+      orders --> api : Stock conflict
+      api --> client : 409
+    end
+    inventory -> db : Debit stock and record RESERVATION
+  end
+  inventory --> orders : Reservation complete
+  orders -> db : Persist status notification via listener
+  orders -> db : Commit
+end
+orders --> api : Order summary and payment deadline
+api --> client : 201 EN_ATTENTE_PAIEMENT
+
+note over orders,db
+  A cancellation or payment timeout credits the quantities
+  saved in the ledger, even if a recipe has changed.
+end note
+@enduml

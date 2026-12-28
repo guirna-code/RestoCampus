@@ -1,0 +1,72 @@
+@startuml
+title <color:#163249>RestoCampus   /   Bearer authentication</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+hide footbox
+skinparam participantBackgroundColor #E1F4F1
+skinparam participantBorderColor #1A746B
+skinparam sequenceGroupBackgroundColor #F3F7FA
+skinparam sequenceGroupBorderColor #809AAF
+autonumber "<b>00</b>"
+actor "App user" as user
+boundary "HTTP API" as api
+control "AuthService" as auth
+participant "Passwords" as pbkdf
+collections "TokenStore" as sessions
+database "PostgreSQL" as db
+
+user -> api : POST /api/auth/login\nemail and password
+api -> auth : Authenticate credentials
+alt Login limit exceeded
+  auth --> api : Rate limit
+  api --> user : 429
+else Attempt permitted
+  auth -> db : Find account by normalised email
+  db --> auth : Account and salted hash, if found
+  auth -> pbkdf : PBKDF2 and constant-time comparison
+  pbkdf --> auth : Match result
+  alt Invalid credentials or inactive account
+    auth --> api : Authentication failed
+    api --> user : 401
+  else Active account and valid password
+    auth -> auth : Generate opaque random token
+    auth -> sessions : Record identity and 8-hour expiration
+    auth -> db : Recheck account activity and version
+    break Account changed during verification
+      auth -> sessions : Revoke issued token
+      auth --> api : Authentication failed
+      api --> user : 401
+    end
+    auth --> api : Token and public account details
+    api --> user : 200
+  end
+end
+
+== Protected request ==
+user -> api : Authorization header with bearer token
+api -> auth : Resolve token
+auth -> sessions : Look up and check expiry
+alt Unknown, expired or revoked
+  auth --> api : Reject
+  api --> user : 401
+else Valid session
+  auth -> db : Refresh account identity and permissions
+  db --> auth : Current account
+  auth --> api : Authenticated actor if active
+  api -> api : Check required role and resource access
+  alt Access denied
+    api --> user : 403
+  else Access allowed
+    api --> user : Authorised response
+  end
+end
+
+== End session ==
+user -> api : POST /api/auth/logout
+api -> auth : Revoke current session
+auth -> sessions : Remove token
+api --> user : 200
+@enduml

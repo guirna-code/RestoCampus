@@ -1,0 +1,58 @@
+@startuml
+title <color:#163249>RestoCampus   /   Deployment architecture</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+skinparam componentStyle rectangle
+skinparam nodeBackgroundColor #F2F7FA
+skinparam nodeBorderColor #7895A8
+skinparam componentBackgroundColor #E1F4F1
+skinparam componentBorderColor #1A746B
+
+node "Student or staff device" as phone {
+  [React Native / Expo\nRole-specific screens] as app
+}
+cloud "Deployment boundary" as edge {
+  [TLS termination] as tls
+}
+node "Application host" as host {
+  node "Java SE 21 process" as jvm {
+    [HttpServer\nHTTP workers] as http
+    [Session registry\nExpiring bearer tokens] as auth
+    [Application services] as service
+    [Scheduled expiry\nand report workers] as tasks
+    [Hibernate SessionFactory] as hibernate
+    [JDBC reporting] as sql
+  }
+  folder "Application data" as files {
+    artifact "Exports, reports and logs" as reports
+  }
+  artifact "Environment and\napplication.properties" as settings
+}
+node "Database host" {
+  database "PostgreSQL\nCampus data" as db
+}
+
+app --> tls : HTTPS /api
+tls --> http : trusted network
+http --> auth : resolve actor
+http --> service : authorised request
+tasks --> service : background work
+service --> hibernate : one Session per transaction
+service --> sql : grouped reports
+service --> reports : UTF-8 files
+settings ..> jvm : startup
+hibernate --> db : PostgreSQL JDBC
+sql --> db : parameterised SQL
+
+note right of tls
+  Deployment infrastructure.
+  Local tests use loopback HTTP.
+end note
+note right of auth
+  Tokens are local to the Java process.
+  Restart requires a new login.
+end note
+@enduml

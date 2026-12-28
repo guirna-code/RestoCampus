@@ -1,0 +1,46 @@
+@startuml
+title <color:#163249>RestoCampus   /   Contending for the last portion</color>
+skinparam shadowing false
+skinparam defaultFontName SansSerif
+skinparam defaultFontColor #163249
+skinparam arrowColor #36687A
+skinparam backgroundColor #FFFFFF
+hide footbox
+skinparam participantBackgroundColor #E1F4F1
+skinparam participantBorderColor #1A746B
+skinparam sequenceGroupBackgroundColor #F3F7FA
+skinparam sequenceGroupBorderColor #809AAF
+autonumber "<b>00</b>"
+participant "Student A\nSession A" as a
+database "Stock\n1 portion" as stock
+participant "Student B\nSession B" as b
+
+note over a,b
+  Each session has its own database transaction.
+  Both carts require one portion of the same ingredient.
+end note
+a -> stock : Begin A and acquire write lock
+stock --> a : Quantity = 1
+b -> stock : Begin B and request same lock
+note right of stock : B waits while A owns the row lock.
+alt A succeeds
+  a -> stock : Reserve 1 and record movement
+  a -> stock : Commit A and release lock
+  stock --> b : Lock granted, quantity = 0
+  b -> b : Required quantity exceeds available stock
+  b -> stock : Roll back B, including earlier changes
+  note over a,b : One order committed. Final quantity = 0.
+else A fails before commit
+  a -> stock : Roll back A and release lock
+  stock --> b : Lock granted, quantity = 1
+  b -> stock : Reserve 1 and record movement
+  b -> stock : Commit B
+  note over a,b : Only B's order survives. Final quantity = 0.
+end
+
+note over a,b
+  Multiple ingredients are acquired in a stable order.
+  Stock cannot become negative. Database locks also
+  coordinate requests from separate JVMs.
+end note
+@enduml
