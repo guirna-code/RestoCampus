@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   From student cart to collection</color>
+title <color:#163249>RestoCampus   /   Du panier au retrait</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -10,65 +10,67 @@ skinparam activityBorderColor #1A746B
 skinparam activityDiamondBackgroundColor #FFF0CE
 skinparam activityDiamondBorderColor #A86614
 
-|Student|
+|Client|
 start
-:Sign in and choose a restaurant;
-:Build cart from available products;
-:Submit product IDs and quantities;
-|Order service|
-:Verify student, menu and cart;
-if (Valid selection?) then (yes)
-  :Calculate prices and discounts;
-  :Aggregate recipe requirements;
-  :Lock stock in a stable order;
-  if (Enough of every ingredient?) then (yes)
-    :Record order, debit stock and\nsave reservation movements;
-    :Commit pending order;
-  else (no)
-    :Roll back reservation;
+:Se connecter et choisir le menu du jour;
+:Choisir les produits et leurs quantités;
+:Envoyer le panier et le code promotionnel éventuel;
+|Services|
+:Vérifier le rôle, le menu et le panier;
+if (Sélection valide ?) then (oui)
+  :Calculer le total avec la remise;
+  :Enregistrer la commande et ses lignes;
+  :Regrouper les quantités par ingrédient;
+  :Verrouiller et débiter chaque stock\npar identifiant croissant;
+  if (Stock suffisant pour chaque ingrédient ?) then (oui)
+    :Enregistrer les réservations et la notification;
+    :Valider la transaction;
+  else (non)
+    :Annuler la transaction par rollback\npour ne conserver ni commande ni mouvement;
     stop
   endif
-else (no)
-  :Reject selection;
+else (non)
+  :Refuser la sélection;
   stop
 endif
-|Student|
-if (Cancel or miss payment deadline?) then (yes)
-  |Order service|
-  :Lock pending order and recheck eligibility;
-  :Restore reserved stock and mark cancelled;
+|Client|
+if (Annulation ou délai de 15 minutes écoulé ?) then (oui)
+  |Services|
+  :Verrouiller la commande et revérifier son statut;
+  :Rétablir les quantités réservées et enregistrer ANNULEE;
   stop
-else (no)
-  |Student|
-  :Choose APPLICATION, TPE or CASH;
-  |Order service|
-  :Lock order and simulate payment;
-  if (Payment accepted?) then (yes)
-    :Issue expiring QR ticket and\npublish paid order to kitchen;
-  else (no)
-    :Reject attempt and keep the\noriginal deadline for a retry;
+else (non)
+  |Client|
+  :Choisir APPLICATION, TPE ou CASH;
+  |Services|
+  :Verrouiller la commande et simuler le paiement;
+  if (Paiement accepté ?) then (oui)
+    :Enregistrer le paiement et le ticket valable 8 h;
+    :Passer la commande à PAYEE;
+  else (non)
+    :Refuser le paiement et conserver\nle délai initial pour un nouvel essai;
     stop
   endif
 endif
 |Chef|
-:Review queue and assign cook and priority;
-|Cook|
-:Consult recipe and start preparation;
-:Prepare and mark meal ready;
+:Affecter un cuisinier et une priorité;
+|Cuisinier|
+:Consulter la recette et démarrer la préparation;
+:Préparer le plat et le déclarer prêt;
 |Chef|
-:Inspect and approve meal;
-|Student|
-:Present QR ticket;
+:Contrôler et valider le plat;
+|Client|
+:Présenter le ticket;
 |Distribution|
-:Scan as chef or authorised cook;
-|Order service|
-:Lock collection and verify ticket,\nexpiry, order status and approval;
-if (Valid pickup?) then (yes)
-  :Consume ticket, mark collected\nand notify student in one transaction;
+:Saisir ou scanner le code en tant que chef\nou cuisinier autorisé;
+|Services|
+:Verrouiller la commande et vérifier\nle ticket, sa validité et l'accord du chef;
+if (Retrait autorisé ?) then (oui)
+  :Marquer le ticket utilisé et la commande retirée,\npuis notifier le client dans la même transaction;
   |Distribution|
-  :Hand over meal;
-else (no)
-  :Reject pickup without consuming ticket;
+  :Remettre le plat;
+else (non)
+  :Refuser le retrait et conserver\nle ticket dans son état initial;
 endif
 stop
 @enduml

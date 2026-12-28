@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Commande lifecycle</color>
+title <color:#163249>RestoCampus   /   États d'une commande</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -8,28 +8,28 @@ skinparam backgroundColor #FFFFFF
 skinparam stateBackgroundColor #E1F4F1
 skinparam stateBorderColor #1A746B
 
-[*] --> CREEE : validate cart and price
-CREEE --> EN_ATTENTE_PAIEMENT : confirm total and reserve inventory
-EN_ATTENTE_PAIEMENT --> ANNULEE : student or manager cancels, or 15 minutes elapse\n/ restore exact reservation
-EN_ATTENTE_PAIEMENT --> PAYEE : simulation succeeds before deadline\n/ issue ticket and enqueue
-PAYEE --> PAYEE : chef assigns cook or changes priority
-PAYEE --> EN_PREPARATION : assigned cook starts
-EN_PREPARATION --> PRETE : assigned cook completes meal
-PRETE --> PRETE : chef approves meal
-PRETE --> RETIREE : authorised pickup [approved and ticket valid]\n/ consume ticket within 8 hours of payment
+[*] --> CREEE : construction du panier
+CREEE --> EN_ATTENTE_PAIEMENT : calcul du total et réservation du stock
+EN_ATTENTE_PAIEMENT --> ANNULEE : annulation par le client ou le manager,\nou expiration après 15 minutes\n/ restitution du stock réservé
+EN_ATTENTE_PAIEMENT --> PAYEE : paiement simulé accepté avant l'échéance\n/ émission du ticket
+PAYEE --> PAYEE : affectation ou changement de priorité par le chef
+PAYEE --> EN_PREPARATION : démarrage par le cuisinier affecté
+EN_PREPARATION --> PRETE : préparation terminée
+PRETE --> PRETE : validation du plat par le chef
+PRETE --> RETIREE : retrait autorisé [plat validé et ticket valide]\n/ utilisation unique du ticket
 ANNULEE --> [*]
 RETIREE --> [*]
 
 note left of CREEE
-  Creation and reservation share a transaction.
-  A failed reservation rolls back the order.
+  Création et réservation partagent une transaction.
+  En cas de rupture, aucune commande n'est enregistrée.
 end note
 note right of PAYEE
-  Assignment changes metadata.
-  The order stays paid until work begins.
+  L'affectation modifie le cuisinier et la priorité.
+  Le statut change au début de la préparation.
 end note
 note left of PRETE
-  Rejection of a scan leaves both
-  ticket and order unchanged.
+  Le ticket expire 8 heures après le paiement.
+  Un retrait refusé laisse la commande inchangée.
 end note
 @enduml

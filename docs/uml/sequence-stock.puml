@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Contending for the last portion</color>
+title <color:#163249>RestoCampus   /   Deux commandes pour la dernière portion</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -11,36 +11,36 @@ skinparam participantBorderColor #1A746B
 skinparam sequenceGroupBackgroundColor #F3F7FA
 skinparam sequenceGroupBorderColor #809AAF
 autonumber "<b>00</b>"
-participant "Student A\nSession A" as a
-database "Stock\n1 portion" as stock
-participant "Student B\nSession B" as b
+
+participant "Client A\nConnexion JDBC A" as a
+database "PostgreSQL\nStock de 1 portion" as stock
+participant "Client B\nConnexion JDBC B" as b
 
 note over a,b
-  Each session has its own database transaction.
-  Both carts require one portion of the same ingredient.
+  Chaque commande dispose d'une transaction distincte.
+  Les deux paniers demandent la dernière portion du même ingrédient.
 end note
-a -> stock : Begin A and acquire write lock
-stock --> a : Quantity = 1
-b -> stock : Begin B and request same lock
-note right of stock : B waits while A owns the row lock.
-alt A succeeds
-  a -> stock : Reserve 1 and record movement
-  a -> stock : Commit A and release lock
-  stock --> b : Lock granted, quantity = 0
-  b -> b : Required quantity exceeds available stock
-  b -> stock : Roll back B, including earlier changes
-  note over a,b : One order committed. Final quantity = 0.
-else A fails before commit
-  a -> stock : Roll back A and release lock
-  stock --> b : Lock granted, quantity = 1
-  b -> stock : Reserve 1 and record movement
-  b -> stock : Commit B
-  note over a,b : Only B's order survives. Final quantity = 0.
+a -> stock : StockRepository.locked avec SELECT FOR UPDATE
+stock --> a : Quantité = 1
+b -> stock : Demander le même verrou
+note right of stock : B attend la fin de la transaction A.
+alt A réussit
+  a -> stock : Débiter une portion et enregistrer RESERVATION
+  a -> stock : commit de A et libération du verrou
+  stock --> b : Verrou obtenu, quantité = 0
+  b -> b : InventoryService détecte le manque de stock
+  b -> stock : rollback de B et de ses mouvements précédents
+  note over a,b : Seule la commande A est enregistrée. Stock final = 0.
+else A échoue avant le commit
+  a -> stock : rollback de A et libération du verrou
+  stock --> b : Verrou obtenu, quantité = 1
+  b -> stock : Débiter une portion et enregistrer RESERVATION
+  b -> stock : commit de B
+  note over a,b : Seule la commande B est enregistrée. Stock final = 0.
 end
 
 note over a,b
-  Multiple ingredients are acquired in a stable order.
-  Stock cannot become negative. Database locks also
-  coordinate requests from separate JVMs.
+  InventoryService regroupe les quantités dans une TreeMap.
+  Les transactions verrouillent les stocks par identifiant d'ingrédient croissant.
 end note
 @enduml

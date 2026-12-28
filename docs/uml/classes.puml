@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Domain model</color>
+title <color:#163249>RestoCampus   /   Modèle métier</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -14,7 +14,7 @@ skinparam nodesep 36
 skinparam ranksep 65
 hide empty members
 
-abstract class Entite <<MappedSuperclass>> {
+abstract class Entite {
   -id : Long
   -version : long
   +getId() : Long
@@ -22,11 +22,11 @@ abstract class Entite <<MappedSuperclass>> {
   +equals(other : Object) : boolean
   +hashCode() : int
 }
-abstract class Reference <<MappedSuperclass>> {
+abstract class Reference {
   -nom : String
   +renommer(value : String)
 }
-abstract class Personne <<SINGLE_TABLE>> {
+abstract class Personne {
   -nom : String
   -email : String
   -passwordHash : String
@@ -106,10 +106,11 @@ class Commande #FFF2D9 {
   -exiger(attendu : StatutCommande)
   +ajouter(produit : Produit)
   +ajouter(produit : Produit, quantite : int)
+  +ajouterLigneEnregistree(ligne : LigneCommande)
   +confirmer(remise : BigDecimal)
   +annuler()
   +payer(now : Instant)
-  +affecter(cook : Cuisinier, priorite : int)
+  +affecter(cuisinier : Cuisinier, priorite : int)
   +commencer()
   +terminer()
   +valider()
@@ -220,8 +221,9 @@ MouvementStock "0..*" --> "0..1" Fournisseur : fournisseur
 MouvementStock ..> TypeMouvementStock
 
 legend bottom
-  References and collections are shown as association ends.
-  Attributes and domain operations omit constructors and routine accessors.
-  Monetary amounts and quantities use BigDecimal. All entities have an optimistic version.
+  Les associations représentent les références et les collections.
+  Les constructeurs et la plupart des accesseurs sont omis.
+  Les montants et les quantités décimales utilisent BigDecimal.
+  La version permet de détecter une modification concurrente lors d'une mise à jour.
 endlegend
 @enduml

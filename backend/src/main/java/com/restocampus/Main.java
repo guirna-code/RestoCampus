@@ -1,26 +1,44 @@
 package com.restocampus;
 
-import com.restocampus.config.*;
-import com.restocampus.dao.Transactions;
-import com.restocampus.server.CampusServer;
+import com.restocampus.config.Application;
+import com.restocampus.config.Settings;
+import com.restocampus.console.MainConsole;
+import com.restocampus.controllers.CampusServer;
 import java.io.IOException;
 
 public final class Main {
     private Main() {}
-    public static void main(String[] args) throws IOException {
-        var settings = Settings.load();
-        var tx = new Transactions(HibernateUtil.start(settings.db()));
+
+    public static void main(String[] args) {
         try {
-            var server = new CampusServer(settings, tx,
-                    System.getenv("RESTO_ADMIN_EMAIL"), System.getenv("RESTO_ADMIN_PASSWORD"));
-            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                try { server.close(); }
-                finally { HibernateUtil.shutdown(); }
-            }, "restocampus-shutdown"));
-            server.start();
-            System.out.printf("RestoCampus listening on %s:%d%n", settings.host(), server.port());
+            Settings settings = Settings.load();
+            Application app = new Application(settings, System.getenv("RESTO_ADMIN_EMAIL"),
+                    System.getenv("RESTO_ADMIN_PASSWORD"));
+            if (args.length == 1 && "--api".equals(args[0])) {
+                startApi(settings, app);
+            } else {
+                try (app) {
+                    app.start();
+                    new MainConsole(app.auth, app.catalog, app.orders, app.reports, app.clock).run();
+                }
+            }
         } catch (IOException | RuntimeException failure) {
-            HibernateUtil.shutdown();
+            MainConsole.startupError(failure);
+        }
+    }
+
+    private static void startApi(Settings settings, Application app) throws IOException {
+        try {
+            CampusServer server = new CampusServer(settings, app);
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                server.close();
+                app.close();
+            }));
+            server.start();
+            app.start();
+            MainConsole.serverStarted(settings.host(), server.port());
+        } catch (IOException | RuntimeException failure) {
+            app.close();
             throw failure;
         }
     }

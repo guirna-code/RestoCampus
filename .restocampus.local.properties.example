@@ -1,0 +1,4 @@
+# Copy this file to .restocampus.local.properties and fill in local credentials.
+RESTO_DB_URL=jdbc:postgresql://<host>:<port>/<database>?sslmode=require&prepareThreshold=0
+RESTO_DB_USER=<database-user>
+RESTO_DB_PASSWORD=<set-locally>

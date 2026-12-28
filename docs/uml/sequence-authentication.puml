@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Bearer authentication</color>
+title <color:#163249>RestoCampus   /   Connexion et contrôle des accès</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -11,62 +11,67 @@ skinparam participantBorderColor #1A746B
 skinparam sequenceGroupBackgroundColor #F3F7FA
 skinparam sequenceGroupBorderColor #809AAF
 autonumber "<b>00</b>"
-actor "App user" as user
-boundary "HTTP API" as api
+
+actor "Utilisateur" as user
+boundary "AuthConsole\nou API HTTP" as ui
+control "AuthController" as controller
 control "AuthService" as auth
-participant "Passwords" as pbkdf
+participant "LoginLimits" as limits
+participant "PersonneRepository" as users
+participant "Passwords" as passwords
 collections "TokenStore" as sessions
-database "PostgreSQL" as db
 
-user -> api : POST /api/auth/login\nemail and password
-api -> auth : Authenticate credentials
-alt Login limit exceeded
-  auth --> api : Rate limit
-  api --> user : 429
-else Attempt permitted
-  auth -> db : Find account by normalised email
-  db --> auth : Account and salted hash, if found
-  auth -> pbkdf : PBKDF2 and constant-time comparison
-  pbkdf --> auth : Match result
-  alt Invalid credentials or inactive account
-    auth --> api : Authentication failed
-    api --> user : 401
-  else Active account and valid password
-    auth -> auth : Generate opaque random token
-    auth -> sessions : Record identity and 8-hour expiration
-    auth -> db : Recheck account activity and version
-    break Account changed during verification
-      auth -> sessions : Revoke issued token
-      auth --> api : Authentication failed
-      api --> user : 401
-    end
-    auth --> api : Token and public account details
-    api --> user : 200
-  end
+user -> ui : Adresse électronique et mot de passe
+ui -> controller : login(credentials, ip)
+controller -> auth : login(credentials, ip)
+auth -> limits : begin(ip, email)
+break Trop de tentatives
+  auth --> controller : RateLimitException
+  controller --> ui : Réessayer plus tard (HTTP 429)
 end
-
-== Protected request ==
-user -> api : Authorization header with bearer token
-api -> auth : Resolve token
-auth -> sessions : Look up and check expiry
-alt Unknown, expired or revoked
-  auth --> api : Reject
-  api --> user : 401
-else Valid session
-  auth -> db : Refresh account identity and permissions
-  db --> auth : Current account
-  auth --> api : Authenticated actor if active
-  api -> api : Check required role and resource access
-  alt Access denied
-    api --> user : 403
-  else Access allowed
-    api --> user : Authorised response
-  end
+auth -> users : byEmail(email normalisé)
+users --> auth : Compte éventuel et empreinte salée
+auth -> passwords : verify(mot de passe, empreinte)
+passwords --> auth : Résultat de la comparaison PBKDF2
+break Identifiants invalides ou compte inactif
+  auth --> controller : AuthentificationException
+  controller --> ui : Connexion refusée (HTTP 401)
 end
+auth -> sessions : issue(id)
+sessions --> auth : Jeton valable 8 heures
+auth -> users : findById(id)
+break Compte désactivé ou version modifiée pendant la vérification
+  auth -> sessions : revoke(token)
+  auth --> controller : AuthentificationException
+  controller --> ui : Connexion refusée (HTTP 401)
+end
+auth -> limits : success(email)
+auth --> controller : Login avec jeton et profil public
+controller --> ui : Connexion réussie (HTTP 200)
+ui --> user : Accès aux fonctions du rôle
 
-== End session ==
-user -> api : POST /api/auth/logout
-api -> auth : Revoke current session
-auth -> sessions : Remove token
-api --> user : 200
+== Action protégée ==
+user -> ui : Choisir une action ou envoyer une requête avec jeton Bearer
+ui -> controller : authenticate(token)
+controller -> auth : authenticate(token)
+auth -> sessions : resolve(token)
+break Jeton inconnu, expiré ou révoqué
+  auth --> controller : AuthentificationException
+  controller --> ui : Reconnexion nécessaire (HTTP 401)
+end
+auth -> users : findById(id)
+users --> auth : Compte et permissions actuelles
+auth --> controller : Actor si le compte est actif
+controller --> ui : Identité, rôle et droit de distribution
+note over ui,auth
+  Le service demandé contrôle le rôle et le propriétaire de la ressource.
+  Un refus d'accès produit une réponse HTTP 403 dans l'API.
+end note
+
+== Déconnexion ==
+user -> ui : Quitter la session
+ui -> controller : logout(token)
+controller -> auth : logout(token)
+auth -> sessions : revoke(token)
+ui --> user : Session terminée
 @enduml

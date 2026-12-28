@@ -1,7 +1,7 @@
 package com.restocampus.support;
 
 import com.restocampus.config.*;
-import com.restocampus.dao.Transactions;
+import com.restocampus.database.Transactions;
 import java.nio.file.*;
 import java.sql.*;
 import java.util.UUID;
@@ -21,7 +21,7 @@ public final class TestDatabase implements AutoCloseable {
         try {
             for (String name : new String[]{"schema.sql", "seed.sql"})
                 execute(db, Files.readString(Path.of("..", "database", name)));
-            tx = new Transactions(HibernateUtil.start(db));
+            tx = new Transactions(db);
         } catch (Throwable failure) {
             close();
             throw failure;
@@ -34,7 +34,6 @@ public final class TestDatabase implements AutoCloseable {
         }
     }
     @Override public void close() throws SQLException {
-        HibernateUtil.shutdown();
         execute(admin, "DROP SCHEMA " + schema + " CASCADE");
     }
 }

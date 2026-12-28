@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Deployment architecture</color>
+title <color:#163249>RestoCampus   /   Déploiement et modes de lancement</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -11,48 +11,50 @@ skinparam nodeBorderColor #7895A8
 skinparam componentBackgroundColor #E1F4F1
 skinparam componentBorderColor #1A746B
 
-node "Student or staff device" as phone {
-  [React Native / Expo\nRole-specific screens] as app
-}
-cloud "Deployment boundary" as edge {
-  [TLS termination] as tls
-}
-node "Application host" as host {
-  node "Java SE 21 process" as jvm {
-    [HttpServer\nHTTP workers] as http
-    [Session registry\nExpiring bearer tokens] as auth
-    [Application services] as service
-    [Scheduled expiry\nand report workers] as tasks
-    [Hibernate SessionFactory] as hibernate
-    [JDBC reporting] as sql
+actor "Client ou personnel" as user
+node "Poste ou serveur Java 21" as host {
+  artifact "Variables d'environnement\net application.properties" as settings
+  [Main] as main
+  [config.Application] as app
+  [console.MainConsole\nMode par défaut] as console
+  [controllers.CampusServer\nMode --api] as api
+  [Contrôleurs communs] as controllers
+  [Services métier] as services
+  [TokenStore\nSessions en mémoire] as tokens
+  [BackgroundTasks\nExpirations et rapports] as jobs
+  [Transactions et repositories\nJDBC PostgreSQL] as jdbc
+  folder "Données locales" as files {
+    artifact "Imports, exports, rapports et journaux" as reports
   }
-  folder "Application data" as files {
-    artifact "Exports, reports and logs" as reports
-  }
-  artifact "Environment and\napplication.properties" as settings
 }
-node "Database host" {
-  database "PostgreSQL\nCampus data" as db
+node "Client mobile futur" as phone {
+  [Application mobile] as mobile
 }
+cloud "Accès HTTPS à prévoir\nen déploiement distant" as edge
+database "PostgreSQL\nSupabase" as db
 
-app --> tls : HTTPS /api
-tls --> http : trusted network
-http --> auth : resolve actor
-http --> service : authorised request
-tasks --> service : background work
-service --> hibernate : one Session per transaction
-service --> sql : grouped reports
-service --> reports : UTF-8 files
-settings ..> jvm : startup
-hibernate --> db : PostgreSQL JDBC
-sql --> db : parameterised SQL
+settings ..> main : Settings.load
+main --> app : initialisation
+app ..> controllers : construction
+main --> console : sans argument
+main --> api : --api
+user --> console : saisie au clavier
+user --> mobile
+mobile --> edge : HTTPS /api
+edge --> api : HTTP /api
+console --> controllers
+api --> controllers
+controllers --> services
+services --> tokens : authentification
+controllers --> jobs : rapports
+services --> reports
+jobs --> jdbc : statistiques
+jobs --> services : commandes expirées
+services --> jdbc : opérations métier
+jdbc --> db : SQL paramétré
 
-note right of tls
-  Deployment infrastructure.
-  Local tests use loopback HTTP.
-end note
-note right of auth
-  Tokens are local to the Java process.
-  Restart requires a new login.
+note bottom of tokens
+  Les jetons expirent après 8 heures.
+  Un redémarrage impose une reconnexion.
 end note
 @enduml

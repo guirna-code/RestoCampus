@@ -2,6 +2,12 @@
 
 Use `http://127.0.0.1:8080/api` for local development and HTTPS at the deployment boundary. All examples below include the `/api` prefix. IDs and timestamps illustrate an individual request. Read fresh IDs from the server.
 
+After configuring the environment in the [README](../README.md), run the server from the project root. Running without `--api` opens the interactive console.
+
+```powershell
+mvn -f backend/pom.xml -q compile exec:java "-Dexec.args=--api"
+```
+
 ## Try the complete workflow in Postman
 
 1. Load the database and start the server as described in the [README](../README.md). Use an isolated development database with a menu for today. The examples create and change records.

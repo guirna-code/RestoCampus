@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Simulate payment and issue a ticket</color>
+title <color:#163249>RestoCampus   /   Paiement simulé et émission du ticket</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -11,62 +11,69 @@ skinparam participantBorderColor #1A746B
 skinparam sequenceGroupBackgroundColor #F3F7FA
 skinparam sequenceGroupBorderColor #809AAF
 autonumber "<b>00</b>"
-actor "Student" as student
-boundary "HTTP API" as api
+
+actor "Client" as student
+boundary "PaiementConsole\nou API HTTP" as ui
+control "OrderController" as controller
 control "PaymentService" as payments
-participant "PaymentFactory" as factory
-participant "Selected strategy" as strategy
+control "OrderService" as orders
+participant "Repositories JDBC" as repos
 database "PostgreSQL" as db
 
-student -> api : POST /api/paiements\norder ID and mode
-api -> payments : Pay as authenticated student
-group One transaction
-  payments -> db : Lock Commande for update
-  db --> payments : Order, owner and payment deadline
-  break Wrong owner or invalid state
-    payments --> api : Reject payment
-    api --> student : 403 or 409
+student -> ui : Numéro de commande et mode de paiement
+ui -> controller : pay(actor, charge)
+controller -> payments : pay(actor, charge)
+payments -> payments : Vérifier le rôle CLIENT
+group Transactions.run sur une seule connexion
+  payments -> repos : CommandeRepository.locked
+  repos -> db : SELECT ... FOR UPDATE
+  repos --> payments : Commande, propriétaire et échéance
+  break Autre propriétaire ou statut incompatible
+    payments --> controller : AccesRefuseException ou PaiementException
+    controller --> ui : Refus (HTTP 403 ou 409)
   end
-  break Expired pending reservation
-    payments -> db : Cancel order, release stock and notify
-    payments -> db : Commit cancellation
-    payments --> api : Reservation expired
-    api --> student : 409
+  break Délai de réservation dépassé
+    payments -> orders : cancel(connection, order)
+    orders -> repos : Rétablir le stock, annuler et notifier
+    repos -> db : Enregistrer les modifications
+    note over payments,db
+      La transaction valide l'annulation avant de signaler l'expiration.
+    end note
+    payments --> controller : PaiementException
+    controller --> ui : Réservation expirée (HTTP 409)
   end
-  payments -> factory : Select strategy by ModePaiement
-  factory --> payments : PaiementApplication, PaiementTPE or PaiementCash
-  payments -> strategy : pay(commande)
-  note right of strategy
-    Academic simulation only.
-    No card data or bank request.
+  payments -> payments : accepts(mode, total)
+  note right of payments
+    Plafonds simulés en MAD
+    APPLICATION 500
+    CASH 1 000
+    TPE 2 000
   end note
-  strategy --> payments : PaymentResult
-  alt Payment succeeded
-    payments -> db : Mark order PAYEE and persist Paiement
-    payments -> payments : Generate random 24-byte secret
-    payments -> db : Persist Ticket with 8-hour expiry
-    payments -> db : Save client notification
-    payments -> db : Commit
-    payments --> api : Payment confirmation
-    api --> student : 201 Payment
-  else Payment rejected
-    payments -> db : Roll back attempt
-    payments --> api : PaiementException
-    api --> student : 409, no ticket issued
+  alt Paiement accepté
+    payments -> payments : Passer à PAYEE et générer le code aléatoire
+    payments -> repos : PaiementRepository.save puis saveTicket
+    repos -> db : Insérer le paiement et le ticket valable 8 h
+    payments -> orders : saveChange(connection, order)
+    orders -> repos : Enregistrer la commande et la notification
+    repos -> db : Mettre à jour la commande et notifier le client
+    note over payments,db : Transactions valide le tout par commit.
+    payments --> controller : Views.Payment
+    controller --> ui : Confirmation (HTTP 201)
+  else Plafond dépassé
+    note over payments,db : Transactions annule la tentative par rollback.
+    payments --> controller : PaiementException
+    controller --> ui : Tentative refusée (HTTP 409)
   end
 end
 
-opt Student requests QR after successful payment
-  student -> api : GET /api/tickets/{id}/qr
-  api -> payments : Look up ticket by order ID
-  payments -> db : Load ticket and verify ownership
-  payments --> api : Ticket code
-  api --> student : 200 image/png
+opt Lecture du QR par le propriétaire via HTTP
+  student -> ui : GET /api/tickets/{id}/qr
+  ui -> controller : Demander le QR du ticket
+  controller -> payments : ticket(actor, id)
+  payments -> repos : Relire la commande et le ticket
+  payments -> payments : Vérifier le propriétaire
+  payments --> controller : Views.Pass
+  controller --> ui : Image du QR produite par TicketQr
+  ui --> student : HTTP 200 image/png
 end
-
-note over payments,db
-  Another payment waits for the lock and must then
-  recheck order status before entering the simulator.
-  The kitchen reads paid orders from PostgreSQL.
-end note
 @enduml

@@ -2,10 +2,15 @@ package com.restocampus.dto;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import com.restocampus.enums.*;
 
 public final class Views {
     private Views() {}
+    public record Login(String token, User user) {
+        @Override public String toString() { return "Login [redacted]"; }
+    }
+
     public record User(long id, String nom, String email, Role role, boolean actif, boolean distribution) {}
     public record Ref(long id, String nom, String detail) {}
     public record Product(long id, String nom, BigDecimal prix, boolean disponible, long categorieId, String categorie) {}
@@ -21,4 +26,12 @@ public final class Views {
                           String date, String reference) {}
     public record Pass(long commandeId, String code, String expiration, StatutTicket statut) {}
     public record Notice(long id, String message, String date) {}
+
+    public record Daily(String jour, BigDecimal total, BigDecimal moyenne, long nombre,
+                        Map<String, BigDecimal> parMode, Map<String, Long> meilleuresVentes,
+                        Map<String, Long> parStatut) {}
+
+    public record Overview(BigDecimal total, BigDecimal moyenne, long nombre, Map<StatutCommande, Long> parStatut,
+                           Map<String, BigDecimal> parJour, Map<ModePaiement, BigDecimal> parMode,
+                           Map<String, Integer> meilleuresVentes) {}
 }

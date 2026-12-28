@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   PostgreSQL schema</color>
+title <color:#163249>RestoCampus   /   Schéma PostgreSQL existant</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -207,14 +207,14 @@ T_commande ||--o| T_ticket
 T_personne ||--o{ T_notification
 
 note right of T_rapport
-  JDBC sales projection by day and payment mode.
-  Computed from accepted payments.
+  Le rapport regroupe les paiements acceptés
+  par jour et mode de paiement.
 end note
 
 legend bottom
-  Mandatory attributes are marked with a dot.
-  PK = primary key, FK = foreign key, UK = unique key.
-  Stock is shared across all campus restaurants.
-  The two references from commande to personne have different role checks in Java.
+  Le point indique un attribut obligatoire.
+  PK = clé primaire, FK = clé étrangère, UK = contrainte d'unicité.
+  Les restaurants du campus partagent les stocks.
+  Les colonnes client_id et cuisinier_id référencent des rôles distincts de personne.
 endlegend
 @enduml

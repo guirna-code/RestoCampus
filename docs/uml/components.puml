@@ -1,5 +1,5 @@
 @startuml
-title <color:#163249>RestoCampus   /   Backend components and dependencies</color>
+title <color:#163249>RestoCampus   /   Organisation de com.restocampus</color>
 skinparam shadowing false
 skinparam defaultFontName SansSerif
 skinparam defaultFontColor #163249
@@ -10,59 +10,63 @@ skinparam componentBackgroundColor #E1F4F1
 skinparam componentBorderColor #1A746B
 skinparam packageStyle rectangle
 
-[Expo mobile app] as app
-package "Transport" {
-  [server\nRouting, CORS and errors] as server
-  [controller\nInput and response handling] as controller
-  [security\nAuthentication and roles] as security
-  [dto / mapper\nPublic representations] as dto
+[Main] as main
+package "config" {
+  [Application] as app
+  [Settings] as settings
 }
-package "Application" {
-  [service\nOrders, kitchen and pickup] as orders
-  [service\nUsers, catalogue and inventory] as catalog
-  [service\nReports, imports and exports] as reports
-  [observer\nStatus notifications] as observer
-  [factory / strategy\nSimulated payments] as payment
-  [functional\nDiscounts and statistics] as functions
-  [concurrency\nExecutor tasks] as jobs
+package "console" {
+  [MainConsole et écrans par rôle] as screens
+  [ConsoleUtils\nScanner partagé] as input
 }
-package "Domain" {
-  [model / enums\nAggregates and state transitions] as model
+package "controllers" {
+  [CampusServer et Router\nRequest et HttpProblem] as http
+  [AuthController et CatalogController\nOrderController et ReportController] as controller
 }
-package "Infrastructure" {
-  [dao\nHibernate repositories] as dao
-  [config\nHibernate lifecycle] as cfg
-  [dao\nJDBC reports] as jdbc
-  [file\nCSV, JSON and receipts] as files
+package "services" {
+  [AuthService, CatalogService, SearchService\nOrderService, InventoryService, PaymentService] as business
+  [BackgroundTasks et FileService] as tasks
 }
+package "database" {
+  [Transactions] as tx
+}
+package "repositories" {
+  [PersonneRepository, ReferenceRepository\nProduitRepository, StockRepository\nCommandeRepository, PaiementRepository\nReportingRepository] as repos
+}
+[interfaces\nSqlWork, RegleRemise\nFileImporter, FileExporter] as contracts
+[dto\nActor, Inputs, Views] as dto
+[models\nPersonne, Produit, Commande…] as model
+[enums\nRole, StatutCommande…] as enums
+[exceptions\nValidationException…] as errors
+[utils\nPasswords, TokenStore, ViewsMapper…] as utils
 database "PostgreSQL" as db
 
-app --> server : HTTP
-server --> security
-server --> controller
+main --> app
+main --> settings : load
+main --> screens
+main --> http
+app --> settings
+app ..> controller : construction
+screens --> input
+screens --> controller
+http --> controller
 controller --> dto
-controller --> orders
-controller --> catalog
-controller --> reports
-orders --> observer
-orders --> payment
-orders --> functions
-orders --> model
-catalog --> model
-reports --> functions
-reports --> jobs
-reports --> files
-reports --> jdbc
-orders --> dao
-catalog --> dao
-dao --> cfg
-dao --> model
-cfg --> db
-jdbc --> db
+controller --> business
+controller --> tasks
+business --> utils
+business --> errors
+business --> model
+model --> enums
+business --> tx : run
+business --> repos
+tasks --> repos
+tx ..> contracts : SqlWork
+tx --> db : connexion, commit, rollback
+repos --> db : PreparedStatement
+repos ..> model : lecture et écriture
 
 note bottom of controller
-  Main assembles dependencies by constructor.
-  HTTP responses contain DTOs, never password hashes
-  or Hibernate object graphs.
+  Les deux interfaces utilisent les mêmes services.
+  Les DTO évitent d'exposer les mots de passe hachés.
 end note
 @enduml
